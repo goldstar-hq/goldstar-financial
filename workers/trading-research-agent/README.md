@@ -31,20 +31,24 @@ Never reuse broker, investor/read-only, MQL5 upstream, L2 API, or L1 bridge cred
 - Production Worker: `DB` points to `goldstar_market_research_prod`.
 - Neither Worker should bind its research database to the NDS/training database.
 
-Migration `0006_mt5_terminal_readonly_bridge.sql` creates account snapshots, positions and legacy snapshot-linked ticks. Migration `0007_mt5_ohlc_history.sql` creates validated OHLC storage and its quarantine table. Migration `0008_mt5_live_ticks.sql` creates independent rolling live-tick storage and the OHLC retention/query index. All migrations are idempotent and must be applied to the corresponding research D1 before activating the relevant Worker.
+Migration `0006_mt5_terminal_readonly_bridge.sql` creates account snapshots, positions and legacy snapshot-linked ticks. Migration `0007_mt5_ohlc_history.sql` creates validated OHLC storage and its quarantine table. Migration `0008_mt5_live_ticks.sql` creates independent rolling live-tick storage and the OHLC retention/query index. All migrations are idempotent.
+
+**Promotion rule:** apply and verify the migrations in Staging first. Do not apply these migrations to Production or change Production bindings as part of branch validation. Production migration and activation require a separate owner-approved promotion after the staging feed and read path have passed their gates.
 
 ## Local terminal operation
 
-The user's currently installed read-only EA is already delivering demo snapshots to the canonical staging hostname. Keep its existing URL and Inputs unchanged while the Worker and L2 code are reviewed. Continuous collection requires the Windows PC and MT5 terminal to remain on and connected. A VPS, inbound port, public IP or Cloudflare Tunnel is not required.
+Staging contains previously received DEMO snapshots and market data. Historical rows do not prove that collection is currently running. Before reporting the feed as live, verify that the latest snapshot and tick timestamps are within the expected collection intervals and that the configured EA endpoint matches the deployed ingestion Worker. Do not assume a hostname from this document is currently deployed.
+
+Continuous collection requires the Windows PC and MT5 terminal to remain on and connected. A VPS, inbound port, public IP or Cloudflare Tunnel is not required for local collection.
 
 The `/mt5/history` ingestion endpoint is available for a compatible read-only collector, but its presence does not prove that the currently installed EA is sending historical OHLC batches. Verify history freshness in D1 before treating it as a current data feed.
 
 ## Promotion gates
 
 1. Pass repository CI and the isolated L2 Preview checks.
-2. Provision the production `MT5_BRIDGE_KEY` as an encrypted Cloudflare secret using the same locally held value already configured in the EA; never disclose the value in chat.
+2. Provision the Production `MT5_BRIDGE_KEY` as an encrypted Cloudflare secret using the same locally held value already configured in the EA; never disclose the value in chat.
 3. Upload a Production Worker candidate retaining the current CMC/MQL5 secrets and Production D1 binding.
-4. Verify a real demo snapshot and corresponding tick rows in `goldstar_market_research_prod`.
+4. Verify a real DEMO snapshot and corresponding tick rows in `goldstar_market_research_prod`.
 5. Verify L1-only L2 status/latest/history reads against Production D1.
 
 No promotion, live trading, order execution or schedule activation is implied by passing unit tests.
