@@ -25,6 +25,15 @@ function err(msg, s) {
   if (!s) s = 400;
   return ok({ error: msg, success: false, timestamp: Date.now() }, s);
 }
+function hasOnlyUniqueQueryParams(url, allowedNames) {
+  var seen = new Set();
+  for (var entry of url.searchParams) {
+    var name = entry[0];
+    if (!allowedNames.has(name) || seen.has(name)) return false;
+    seen.add(name);
+  }
+  return true;
+}
 async function body(req) {
   try {
     var t = await req.text();
@@ -196,13 +205,14 @@ export default {
             });
           }
 
+          if (!hasOnlyUniqueQueryParams(url, new Set(["symbol", "timeframe", "limit", "before_time_msc"]))) return err("Invalid or duplicate query parameter", 400);
           var historySymbol = String(url.searchParams.get("symbol") || "").trim();
           var historyTimeframe = String(url.searchParams.get("timeframe") || "").trim().toUpperCase();
           var historyLimitText = url.searchParams.get("limit");
           var historyLimit = historyLimitText === null ? 200 : Number(historyLimitText);
           var beforeText = url.searchParams.get("before_time_msc");
           var beforeTimeMsc = beforeText === null ? null : Number(beforeText);
-          if (!/^[A-Za-z0-9._-]{1,32}$/.test(historySymbol)) return err("Valid symbol is required", 400);
+          if (!/^[A-Za-z0-9._&-]{1,32}$/.test(historySymbol)) return err("Valid symbol is required", 400);
           if (!["M5", "M15", "H1", "H4", "D1"].includes(historyTimeframe)) return err("Unsupported timeframe", 400);
           if (!Number.isInteger(historyLimit) || historyLimit < 1 || historyLimit > 1000) return err("Limit must be between 1 and 1000", 400);
           if (beforeTimeMsc !== null && (!Number.isSafeInteger(beforeTimeMsc) || beforeTimeMsc <= 0)) return err("before_time_msc must be a positive integer", 400);
