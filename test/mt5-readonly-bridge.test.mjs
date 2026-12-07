@@ -273,5 +273,5 @@ test("S&P500 history ingestion binds the symbol as a SQL parameter, never SQL te
   assert.equal(response.status, 202);
   assert.equal(state.batches[0][0].args[0], "S&P500");
   assert.doesNotMatch(state.batches[0][0].sql, /S&P500/);
-  assert.match(state.batches[0][0].sql, /VALUES \\(\\?,\\?,\\?,/);
+  assert.ok(state.batches[0][0].sql.includes("VALUES (?,?,?,"));
 });
