@@ -203,3 +203,75 @@ test("history ingestion applies the timeframe-specific rolling target after inse
   assert.equal(state.runs.length, 1);
   assert.match(state.runs[0].sql, /ORDER BY time_msc DESC LIMIT/);
 });
+
+
+test("S&P500 is accepted by the DEMO snapshot position and tick validators", async () => {
+  const { env, state } = makeEnv();
+  const position = {
+    ticket: "12345", symbol: "S&P500", type: "BUY", volume: 1,
+    price_open: 5000, price_current: 5001, stop_loss: 0, take_profit: 0,
+    profit: 1, swap: 0, opened_at: "2026-12-08T00:00:00Z"
+  };
+  const spTick = { ...tick, symbol: "S&P500" };
+  const response = await worker.fetch(post("/mt5/snapshot", { account, positions: [position], ticks: [spTick] }), env);
+  assert.equal(response.status, 202);
+  assert.equal(state.batches[0][1].args[2], "S&P500");
+  assert.equal(state.batches[0][2].args[1], "S&P500");
+});
+
+test("S&P500 is accepted and bound as a value by independent tick ingestion", async () => {
+  const { env, state } = makeEnv();
+  const response = await worker.fetch(post("/mt5/ticks", { account, ticks: [{ ...tick, symbol: "S&P500" }] }), env);
+  assert.equal(response.status, 202);
+  assert.equal(state.batches[0][0].args[1], "S&P500");
+  assert.doesNotMatch(state.batches[0][0].sql, /S&P500/);
+});
+
+test("history status decodes S%26P500 as one symbol and binds it to SQL", async () => {
+  const { env, state } = makeEnv({ storedBars: 1000 });
+  const response = await worker.fetch(new Request(
+    "https://research.example/mt5/history/status?symbol=S%26P500&timeframe=M15",
+    { method: "GET", headers: { "x-goldstar-mt5-key": "mt5-bridge-test-key" } }
+  ), env);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.symbol, "S&P500");
+  assert.deepEqual(state.queries[0].args, ["S&P500", "M15"]);
+  assert.doesNotMatch(state.queries[0].sql, /S&P500/);
+});
+
+test("history status rejects unknown and duplicate query parameters before database access", async () => {
+  const { env, state } = makeEnv();
+  const headers = { "x-goldstar-mt5-key": "mt5-bridge-test-key" };
+  const unknown = await worker.fetch(new Request(
+    "https://research.example/mt5/history/status?symbol=S%26P500&timeframe=M15&extra=1",
+    { method: "GET", headers }
+  ), env);
+  const duplicate = await worker.fetch(new Request(
+    "https://research.example/mt5/history/status?symbol=S%26P500&symbol=X&timeframe=M15",
+    { method: "GET", headers }
+  ), env);
+  const unencoded = await worker.fetch(new Request(
+    "https://research.example/mt5/history/status?symbol=S&P500&timeframe=M15",
+    { method: "GET", headers }
+  ), env);
+  assert.equal(unknown.status, 400);
+  assert.equal(duplicate.status, 400);
+  assert.equal(unencoded.status, 400);
+  assert.equal(state.queries.length, 0);
+});
+
+test("S&P500 history ingestion binds the symbol as a SQL parameter, never SQL text", async () => {
+  const { env, state } = makeEnv();
+  const time = Math.floor((Date.now() - 60000) / 1000) * 1000;
+  const bar = {
+    symbol: "S&P500", timeframe: "M15", time_msc: time,
+    open: 5000, high: 5010, low: 4990, close: 5005,
+    tick_volume: 12, real_volume: 0, spread_points: 20
+  };
+  const response = await worker.fetch(post("/mt5/history", { account, bars: [bar] }), env);
+  assert.equal(response.status, 202);
+  assert.equal(state.batches[0][0].args[0], "S&P500");
+  assert.doesNotMatch(state.batches[0][0].sql, /S&P500/);
+  assert.match(state.batches[0][0].sql, /VALUES \\(\\?,\\?,\\?,/);
+});
