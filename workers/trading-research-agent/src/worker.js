@@ -5,8 +5,16 @@ const SYMBOL_RE = /^[A-Z0-9]{1,12}$/;
 const MT5_TICK_BATCH_MAX = 100; // Per-request transport batch, not a Market Watch symbol cap.
 const MT5_HISTORY_BATCH_MAX = 500;
 const MT5_HISTORY_TARGETS = Object.freeze({ M5: 20000, M15: 12000, H1: 12000, H4: 3000, D1: 2000 });
-const MT5_SYMBOL_RE = /^[A-Za-z0-9._-]{1,32}$/;
+const MT5_SYMBOL_RE = /^[A-Za-z0-9._&-]{1,32}$/;
 function json(data, status = 200) { return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS }); }
+function hasOnlyUniqueQueryParams(url, allowedNames) {
+  const seen = new Set();
+  for (const [name] of url.searchParams) {
+    if (!allowedNames.has(name) || seen.has(name)) return false;
+    seen.add(name);
+  }
+  return true;
+}
 function constantTimeEqual(a, b) { if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false; let diff = 0; for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i); return diff === 0; }
 async function readBoundedJson(request, maxBytes = MAX_BODY_BYTES) {
   const contentType = request.headers.get("content-type") || "";
@@ -191,7 +199,7 @@ export default {
       const cleanPositions = [];
       for (const p of positions) {
         if (!p || typeof p !== "object" || !/^[0-9]{1,24}$/.test(String(p.ticket || "")) ||
-            typeof p.symbol !== "string" || !/^[A-Za-z0-9._-]{1,32}$/.test(p.symbol) ||
+            typeof p.symbol !== "string" || !MT5_SYMBOL_RE.test(p.symbol) ||
             !["BUY", "SELL"].includes(p.type) ||
             !["volume", "price_open", "price_current", "stop_loss", "take_profit", "profit", "swap"].every(key => Number.isFinite(Number(p[key])))) {
           return json({ ok: false, error: "invalid_position_record" }, 400);
@@ -206,7 +214,7 @@ export default {
       const cleanTicks = [];
       for (const tick of ticks) {
         if (!tick || typeof tick !== "object" ||
-            typeof tick.symbol !== "string" || !/^[A-Za-z0-9._-]{1,32}$/.test(tick.symbol) ||
+            typeof tick.symbol !== "string" || !MT5_SYMBOL_RE.test(tick.symbol) ||
             !["bid", "ask", "last"].every(key => Number.isFinite(Number(tick[key]))) ||
             !Number.isFinite(Number(tick.time_msc))) {
           return json({ ok: false, error: "invalid_symbol_tick" }, 400);
@@ -321,6 +329,7 @@ export default {
       if (!env.MT5_BRIDGE_KEY || !env.DB) return json({ ok: false, error: "mt5_bridge_not_configured" }, 503);
       const supplied = request.headers.get("x-goldstar-mt5-key") || "";
       if (!constantTimeEqual(supplied, env.MT5_BRIDGE_KEY)) return json({ ok: false, error: "unauthorized" }, 401);
+      if (!hasOnlyUniqueQueryParams(url, new Set(["symbol", "timeframe"]))) return json({ ok: false, error: "invalid_query_parameters" }, 400);
       const symbol = String(url.searchParams.get("symbol") || "").trim();
       const timeframe = String(url.searchParams.get("timeframe") || "").trim().toUpperCase();
       const target = MT5_HISTORY_TARGETS[timeframe];
