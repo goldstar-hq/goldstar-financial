@@ -161,3 +161,36 @@ test("MT5 latest falls back to legacy snapshot-linked ticks during staged EA mig
   assert.ok(fallback);
   assert.deepEqual(fallback.params, ["snap-001"]);
 });
+
+
+test("L2 MT5 history accepts encoded S&P500 and binds it as a SQL parameter", async () => {
+  const { market, bindings } = env();
+  const response = await worker.fetch(get(
+    "/mt5/history?symbol=S%26P500&timeframe=M15&limit=100&before_time_msc=1794516300000",
+    { "X-Goldstar-Bridge-Key": L1_KEY }
+  ), bindings, {});
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.symbol, "S&P500");
+  assert.equal(body.timeframe, "M15");
+  assert.deepEqual(market.state.queries[0].params, ["S&P500", "M15", 1794516300000, 100]);
+  assert.match(market.state.queries[0].sql, /WHERE symbol = \\?/);
+  assert.doesNotMatch(market.state.queries[0].sql, /S&P500/);
+});
+
+test("L2 MT5 history rejects unknown and duplicate query parameters before database access", async () => {
+  const unknownEnv = env();
+  const unknown = await worker.fetch(get(
+    "/mt5/history?symbol=S%26P500&timeframe=M15&extra=1",
+    { "X-Goldstar-Bridge-Key": L1_KEY }
+  ), unknownEnv.bindings, {});
+  const duplicateEnv = env();
+  const duplicate = await worker.fetch(get(
+    "/mt5/history?symbol=S%26P500&symbol=X&timeframe=M15",
+    { "X-Goldstar-Bridge-Key": L1_KEY }
+  ), duplicateEnv.bindings, {});
+  assert.equal(unknown.status, 400);
+  assert.equal(duplicate.status, 400);
+  assert.equal(unknownEnv.market.state.queries.length, 0);
+  assert.equal(duplicateEnv.market.state.queries.length, 0);
+});
