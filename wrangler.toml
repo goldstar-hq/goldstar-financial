@@ -1,6 +1,7 @@
 name = "goldstar-financial-v3"
 main = "src/worker.js"
 compatibility_date = "2026-10-28"
+compatibility_flags = ["global_fetch_strictly_public"]
 
 [observability]
 enabled = true

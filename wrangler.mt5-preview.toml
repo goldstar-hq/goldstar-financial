@@ -1,0 +1,16 @@
+name = "goldstar-financial-v3"
+main = "src/worker.js"
+compatibility_date = "2026-10-28"
+compatibility_flags = ["global_fetch_strictly_public"]
+
+[observability]
+enabled = true
+
+# Worker Preview configuration; no production D1 binding is defined here.
+[[previews.d1_databases]]
+binding = "MARKET_DB"
+database_name = "goldstar_market_research_staging"
+database_id = "e5978640-6035-41fe-8947-4e6fc58c5a92"
+
+[previews.vars]
+MQL5_GATEWAY_URL = "https://trading-research-agent-staging.goldstar-nsl83.workers.dev"
