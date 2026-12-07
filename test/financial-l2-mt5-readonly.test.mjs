@@ -174,7 +174,7 @@ test("L2 MT5 history accepts encoded S&P500 and binds it as a SQL parameter", as
   assert.equal(body.symbol, "S&P500");
   assert.equal(body.timeframe, "M15");
   assert.deepEqual(market.state.queries[0].params, ["S&P500", "M15", 1794516300000, 100]);
-  assert.match(market.state.queries[0].sql, /WHERE symbol = \\?/);
+  assert.ok(market.state.queries[0].sql.includes("WHERE symbol = ?"));
   assert.doesNotMatch(market.state.queries[0].sql, /S&P500/);
 });
 
